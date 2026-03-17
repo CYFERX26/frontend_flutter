@@ -1,0 +1,75 @@
+{
+  "name": "DDoS Mitigation Response",
+  "description": "Automated response to DDoS attacks — analyzes traffic patterns and blocks or rate-limits attack sources",
+  "version": "1.0.0",
+  "inputType": "alert",
+
+  "trigger": {
+    "type": "alert_generated",
+    "conditions": {
+      "severity": ["low", "medium", "high", "critical"],
+      "confidence": ">= 0.60",
+      "attack_types": ["ddos", "dos", "syn flood", "flood"]
+    }
+  },
+
+  "executionFlow": [
+    {
+      "id": "extract_ip",
+      "type": "data_operation",
+      "name": "Extract Attack Source",
+      "next": "analyze_traffic"
+    },
+    {
+      "id": "analyze_traffic",
+      "type": "threat_intel",
+      "name": "Analyze Traffic Pattern",
+      "tool": "traffic_analyzer",
+      "condition": {
+        "if": "packets_per_sec > 1000",
+        "next": "block_ip_firewall",
+        "else": "rate_limit"
+      }
+    },
+    {
+      "id": "block_ip_firewall",
+      "type": "action",
+      "name": "Block Source IP",
+      "tool": "iptables_integration",
+      "input": {
+        "action": "block",
+        "chain": "INPUT",
+        "rule": "DROP",
+        "duration": 3600
+      },
+      "next": "create_ticket"
+    },
+    {
+      "id": "rate_limit",
+      "type": "action",
+      "name": "Apply Rate Limiting",
+      "tool": "iptables_integration",
+      "next": "create_ticket"
+    },
+    {
+      "id": "create_ticket",
+      "type": "notification",
+      "name": "Create DDoS Incident Ticket",
+      "tool": "service_now_integration",
+      "next": "send_slack_alert"
+    },
+    {
+      "id": "send_slack_alert",
+      "type": "notification",
+      "name": "Alert SOC Team",
+      "tool": "slack_integration"
+    }
+  ],
+
+  "timeout": 30,
+  "error_handling": {
+    "on_failure": "notify_admin",
+    "retry_count": 3,
+    "retry_interval": 5
+  }
+}

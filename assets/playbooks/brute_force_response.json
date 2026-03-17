@@ -1,0 +1,74 @@
+{
+  "name": "Brute Force Response",
+  "description": "Responds to brute-force login attempts by validating with threat intel, blocking the attacker, and creating an audit trail",
+  "version": "1.0.0",
+  "inputType": "alert",
+
+  "trigger": {
+    "type": "alert_generated",
+    "conditions": {
+      "severity": ["low", "medium", "high", "critical"],
+      "confidence": ">= 0.60",
+      "attack_types": ["brute force", "bruteforce", "ssh", "credential stuffing"]
+    }
+  },
+
+  "executionFlow": [
+    {
+      "id": "extract_ip",
+      "type": "data_operation",
+      "name": "Extract Attacker IP",
+      "next": "check_reputation"
+    },
+    {
+      "id": "check_reputation",
+      "type": "threat_intel",
+      "name": "Check IP Reputation",
+      "tool": "virus_total_integration",
+      "condition": {
+        "if": "malicious_count >= 3",
+        "next": "block_ip_firewall",
+        "else": "escalate_analyst"
+      }
+    },
+    {
+      "id": "block_ip_firewall",
+      "type": "action",
+      "name": "Block Attacker",
+      "tool": "iptables_integration",
+      "input": {
+        "action": "block",
+        "chain": "INPUT",
+        "rule": "DROP",
+        "duration": 1800
+      },
+      "next": "create_ticket"
+    },
+    {
+      "id": "create_ticket",
+      "type": "notification",
+      "name": "Log Incident",
+      "tool": "service_now_integration",
+      "next": "notify_soc"
+    },
+    {
+      "id": "notify_soc",
+      "type": "notification",
+      "name": "Notify SOC",
+      "tool": "slack_integration"
+    },
+    {
+      "id": "escalate_analyst",
+      "type": "notification",
+      "name": "Escalate for Review",
+      "tool": "email_integration"
+    }
+  ],
+
+  "timeout": 45,
+  "error_handling": {
+    "on_failure": "notify_admin",
+    "retry_count": 3,
+    "retry_interval": 5
+  }
+}

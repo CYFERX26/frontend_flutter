@@ -1,0 +1,114 @@
+{
+  "name": "Malicious IP Automated Response",
+  "description": "Detects malicious IPs from network flow analysis and automatically blocks them after threat intelligence validation",
+  "version": "1.0.0",
+  "dslSpecVersion": "1.0.0",
+  "responseActionsSpecVersion": "1.0.0",
+  "inputType": "alert",
+
+  "trigger": {
+    "type": "alert_generated",
+    "conditions": {
+      "severity": ["low", "medium", "high", "critical"],
+      "confidence": ">= 0.60",
+      "indicator_type": "ip_address"
+    }
+  },
+
+  "executionFlow": [
+    {
+      "id": "extract_ip",
+      "type": "data_operation",
+      "name": "Extract Malicious IP from Alert",
+      "input": {
+        "alert_data": "${alert.context}",
+        "jq_filter": ".observables[] | select(.type == \"ip\" and .verdict == \"malicious\") | .value"
+      },
+      "output": {
+        "malicious_ip": "${result[0]}"
+      },
+      "next": "check_ip_reputation"
+    },
+    {
+      "id": "check_ip_reputation",
+      "type": "threat_intel",
+      "name": "Validate IP with Threat Intelligence",
+      "tool": "virus_total_integration",
+      "input": {
+        "ip_address": "${extract_ip.malicious_ip}",
+        "api_key": "${secrets.VT_API_KEY}"
+      },
+      "output": {
+        "reputation_score": "${result.positives}/${result.total}",
+        "malicious_count": "${result.positives}",
+        "sources": "${result.scans}"
+      },
+      "condition": {
+        "if": "${result.positives} >= 5",
+        "next": "block_ip_firewall",
+        "else": "notify_analyst"
+      }
+    },
+    {
+      "id": "block_ip_firewall",
+      "type": "action",
+      "name": "Block IP on Firewall",
+      "tool": "iptables_integration",
+      "input": {
+        "action": "block",
+        "ip_address": "${extract_ip.malicious_ip}",
+        "chain": "INPUT",
+        "rule": "DROP",
+        "duration": 900
+      },
+      "output": {
+        "block_status": "${result.success}",
+        "rule_id": "${result.rule_id}"
+      },
+      "next": "create_ticket"
+    },
+    {
+      "id": "create_ticket",
+      "type": "notification",
+      "name": "Create Incident Ticket",
+      "tool": "service_now_integration",
+      "input": {
+        "short_description": "Automated IP Block: ${extract_ip.malicious_ip}",
+        "priority": "P2",
+        "category": "Security",
+        "assignment_group": "SOC"
+      },
+      "output": {
+        "ticket_number": "${result.number}"
+      },
+      "next": "send_slack_notification"
+    },
+    {
+      "id": "send_slack_notification",
+      "type": "notification",
+      "name": "Alert SOC Team on Slack",
+      "tool": "slack_integration",
+      "input": {
+        "channel": "#security-alerts",
+        "message_template": "Automated Response: IP blocked on firewall"
+      }
+    },
+    {
+      "id": "notify_analyst",
+      "type": "notification",
+      "name": "Escalate to Analyst for Review",
+      "tool": "email_integration",
+      "input": {
+        "to": "${config.SOC_EMAIL}",
+        "subject": "Manual Review Required: Potential False Positive"
+      }
+    }
+  ],
+
+  "timeout": 60,
+  "error_handling": {
+    "on_failure": "notify_admin",
+    "retry_count": 3,
+    "retry_interval": 5
+  }
+}

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../services/websocket_service.dart';
+import '../services/dashboard_provider.dart';
 import '../theme/cyferx_theme.dart';
 
 class ConnectionStatusBar extends StatelessWidget {
@@ -9,8 +10,8 @@ class ConnectionStatusBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<WebSocketService>(
-      builder: (ctx, ws, _) {
+    return Consumer2<WebSocketService, DashboardProvider>(
+      builder: (ctx, ws, dashboard, _) {
         final isConnected = ws.isConnected;
         final color = isConnected
             ? CyferxTheme.accentNeon
@@ -25,6 +26,11 @@ class ConnectionStatusBar extends StatelessWidget {
                 : ws.status == ConnectionStatus.error
                     ? 'CONNECTION ERROR — retrying...'
                     : 'DISCONNECTED';
+
+        final modeLabel = dashboard.isAiMode ? 'AI RESPONSE' : 'MANUAL';
+        final modeColor = dashboard.isAiMode
+            ? CyferxTheme.accentCyan
+            : CyferxTheme.accentPurple;
 
         return Container(
           margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -63,9 +69,9 @@ class ConnectionStatusBar extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                isConnected ? 'DEMO MODE' : 'OFFLINE',
+                modeLabel,
                 style: TextStyle(
-                  color: color.withOpacity(0.7),
+                  color: modeColor.withOpacity(0.9),
                   fontSize: 9,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1,

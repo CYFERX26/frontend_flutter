@@ -84,7 +84,7 @@ class NotificationService extends ChangeNotifier {
   }
 
   void dismissNotification(String id) {
-    _pendingNotifications.remove(id);
+    _pendingNotifications.removeWhere((n) => n.id == id);
     notifyListeners();
   }
 

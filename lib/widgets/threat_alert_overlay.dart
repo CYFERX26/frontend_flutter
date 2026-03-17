@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import '../models/network_log.dart';
 import '../services/notification_service.dart';
+import '../services/dashboard_provider.dart';
 import '../theme/cyferx_theme.dart';
-import 'ip_action_sheet.dart';
 
 class ThreatAlertOverlay extends StatelessWidget {
   final List<ThreatNotification> notifications;
@@ -26,11 +27,18 @@ class ThreatAlertOverlay extends StatelessWidget {
   }
 }
 
-class _ThreatBanner extends StatelessWidget {
+class _ThreatBanner extends StatefulWidget {
   final ThreatNotification notif;
   const _ThreatBanner({required this.notif});
 
-  Color get _color => notif.severity == ThreatLevel.critical
+  @override
+  State<_ThreatBanner> createState() => _ThreatBannerState();
+}
+
+class _ThreatBannerState extends State<_ThreatBanner> {
+  int _selectedDuration = 15;
+
+  Color get _color => widget.notif.severity == ThreatLevel.critical
       ? CyferxTheme.threatCritical
       : CyferxTheme.threatHigh;
 
@@ -56,6 +64,7 @@ class _ThreatBanner extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Pulsing warning icon
                 Container(
@@ -95,7 +104,7 @@ class _ThreatBanner extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        notif.attackType,
+                        widget.notif.attackType,
                         style: GoogleFonts.spaceGrotesk(
                           color: CyferxTheme.textPrimary,
                           fontSize: 14,
@@ -103,50 +112,86 @@ class _ThreatBanner extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        'Source: ${notif.sourceIp}',
+                        'Source: ${widget.notif.sourceIp}',
                         style: GoogleFonts.robotoMono(
                           color: _color.withOpacity(0.8),
                           fontSize: 11,
                         ),
                       ),
-                      SizedBox(height: 4),
-                      Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 5, vertical: 1),
+                      const SizedBox(height: 8),
+                      
+                      // Ban Controls
+                      Row(
+                        children: [
+                          // Duration Dropdown
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(3),
-                              color: _color.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(6),
+                              color: CyferxTheme.bgDeep,
+                              border: Border.all(color: CyferxTheme.borderSubtle),
                             ),
-                            child: Text(
-                              '${(notif.confidence * 100).toStringAsFixed(0)}% CONF',
+                            child: DropdownButton<int>(
+                              value: _selectedDuration,
+                              dropdownColor: CyferxTheme.bgCard,
+                              underline: const SizedBox(),
                               style: TextStyle(
-                                color: _color,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
+                                color: CyferxTheme.textPrimary, 
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold
                               ),
+                              items: const [
+                                DropdownMenuItem(value: 15, child: Text('15 Mins')),
+                                DropdownMenuItem(value: 60, child: Text('1 Hour')),
+                                DropdownMenuItem(value: 360, child: Text('6 Hours')),
+                                DropdownMenuItem(value: 1440, child: Text('24 Hours')),
+                                DropdownMenuItem(value: -1, child: Text('Permanent')),
+                              ],
+                              onChanged: (val) {
+                                if (val != null) setState(() => _selectedDuration = val);
+                              },
+                              icon: Icon(Icons.arrow_drop_down, color: CyferxTheme.textMuted, size: 16),
                             ),
-                          )
+                          ),
+                          const SizedBox(width: 8),
+                          
+                          // Ban Button
+                          Expanded(
+                            child: _ActionBtn(
+                              label: 'BAN',
+                              color: CyferxTheme.threatCritical,
+                              onTap: () {
+                                final provider = Provider.of<DashboardProvider>(context, listen: false);
+                                provider.sendBlockIp(widget.notif.sourceIp, _selectedDuration);
+                                NotificationService.instance.dismissNotification(widget.notif.id);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Banned ${widget.notif.sourceIp} for ${_selectedDuration == -1 ? "permanently" : "$_selectedDuration mins"}'),
+                                    backgroundColor: CyferxTheme.threatCritical,
+                                    duration: const Duration(seconds: 2),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
         
-                // Action buttons
+                const SizedBox(width: 12),
+                
+                // Dismiss Button (Right side)
                 Column(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.start,
                   children: [
-                    // const SizedBox(height: 4),
-                    _ActionBtn(
-                      label: 'RESPOND',
-                      color: _color,
-                      onTap: () => _openResponse(context, notif),
-                    ),
-                    const SizedBox(height: 6),
                     _ActionBtn(
                       label: 'DISMISS',
                       color: CyferxTheme.textMuted,
                       onTap: () =>
                           NotificationService.instance
-                              .dismissNotification(notif.id),
+                              .dismissNotification(widget.notif.id),
                       outlined: true,
                     ),
                   ],
@@ -163,29 +208,6 @@ class _ThreatBanner extends StatelessWidget {
               color: _color.withOpacity(0.08),
             ),
       ),
-    );
-  }
-
-  void _openResponse(BuildContext context, ThreatNotification notif) {
-    // Build a fake NetworkLogEntry for the action sheet
-    final fakeEntry = NetworkLogEntry(
-      id: notif.id,
-      timestamp: notif.timestamp,
-      sourceIp: notif.sourceIp,
-      destIp: '0.0.0.0',
-      protocol: 'TCP',
-      threatLevel: notif.severity,
-      logType: LogType.attack,
-      message: notif.message,
-      attackType: notif.attackType,
-      confidence: notif.confidence,
-    );
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) => IpActionSheet(entry: fakeEntry),
     );
   }
 }
@@ -208,7 +230,8 @@ class _ActionBtn extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        alignment: Alignment.center,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(6),
           color: outlined ? Colors.transparent : color.withOpacity(0.15),

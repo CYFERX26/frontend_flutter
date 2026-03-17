@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import '../models/network_log.dart';
+import '../services/dashboard_provider.dart';
 import '../theme/cyferx_theme.dart';
-
-enum BanDuration { mins15, hour1, hours6, day1, week1, permanent }
 
 class IpActionSheet extends StatefulWidget {
   final NetworkLogEntry entry;
@@ -17,7 +17,6 @@ class IpActionSheet extends StatefulWidget {
 
 class _IpActionSheetState extends State<IpActionSheet> {
   bool _banExecuted = false;
-  BanDuration? _selectedBan;
 
   @override
   Widget build(BuildContext context) {
@@ -109,144 +108,45 @@ class _IpActionSheetState extends State<IpActionSheet> {
           // Details row
           _buildDetailRow(entry),
 
-          const SizedBox(height: 20),
-
-          // Section: Quick actions
-          Text(
-            'QUICK ACTIONS',
-            style: GoogleFonts.orbitron(
-              color: CyferxTheme.textMuted,
-              fontSize: 10,
-              letterSpacing: 2,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              _QuickAction(
-                icon: Icons.block,
-                label: 'BLOCK IP',
-                color: CyferxTheme.threatCritical,
-                onTap: () => _executeBan(BanDuration.permanent),
-              ),
-              const SizedBox(width: 8),
-              _QuickAction(
-                icon: Icons.report_outlined,
-                label: 'MARK SAFE',
-                color: CyferxTheme.accentNeon,
-                onTap: () => Navigator.pop(context),
-              ),
-              const SizedBox(width: 8),
-              _QuickAction(
-                icon: Icons.visibility_outlined,
-                label: 'MONITOR',
-                color: CyferxTheme.accentBlue,
-                onTap: () => Navigator.pop(context),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 20),
-
-          // Section: Ban options
-          Text(
-            'BAN DURATION',
-            style: GoogleFonts.orbitron(
-              color: CyferxTheme.textMuted,
-              fontSize: 10,
-              letterSpacing: 2,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _BanChip(
-                label: '15 MIN',
-                subtitle: 'Cool down',
-                duration: BanDuration.mins15,
-                selected: _selectedBan == BanDuration.mins15,
-                color: CyferxTheme.threatMedium,
-                onTap: () => setState(() => _selectedBan = BanDuration.mins15),
-              ),
-              _BanChip(
-                label: '1 HOUR',
-                subtitle: 'Short block',
-                duration: BanDuration.hour1,
-                selected: _selectedBan == BanDuration.hour1,
-                color: CyferxTheme.threatMedium,
-                onTap: () => setState(() => _selectedBan = BanDuration.hour1),
-              ),
-              _BanChip(
-                label: '6 HOURS',
-                subtitle: 'Extended',
-                duration: BanDuration.hours6,
-                selected: _selectedBan == BanDuration.hours6,
-                color: CyferxTheme.threatHigh,
-                onTap: () => setState(() => _selectedBan = BanDuration.hours6),
-              ),
-              _BanChip(
-                label: '1 DAY',
-                subtitle: 'Daily ban',
-                duration: BanDuration.day1,
-                selected: _selectedBan == BanDuration.day1,
-                color: CyferxTheme.threatHigh,
-                onTap: () => setState(() => _selectedBan = BanDuration.day1),
-              ),
-              _BanChip(
-                label: '1 WEEK',
-                subtitle: 'Weekly ban',
-                duration: BanDuration.week1,
-                selected: _selectedBan == BanDuration.week1,
-                color: CyferxTheme.threatCritical,
-                onTap: () => setState(() => _selectedBan = BanDuration.week1),
-              ),
-              _BanChip(
-                label: '♾ PERMANENT',
-                subtitle: 'Forever',
-                duration: BanDuration.permanent,
-                selected: _selectedBan == BanDuration.permanent,
-                color: CyferxTheme.threatCritical,
-                onTap: () =>
-                    setState(() => _selectedBan = BanDuration.permanent),
-              ),
-            ],
-          ),
-
-          if (_selectedBan != null) ...[
+          // SHAP Threat Forensics (if available)
+          if (entry.hasShapData) ...[
             const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: CyferxTheme.threatCritical,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  elevation: 0,
+            _buildShapSection(entry),
+          ],
+
+          const SizedBox(height: 24),
+
+          // Single Block Button
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: CyferxTheme.threatCritical,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                onPressed: () => _executeBan(_selectedBan!),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.security, size: 18),
-                    const SizedBox(width: 8),
-                    Text(
-                      'EXECUTE BAN — ${_banLabel(_selectedBan!)}',
-                      style: GoogleFonts.orbitron(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12,
-                        letterSpacing: 1,
-                      ),
+                elevation: 0,
+              ),
+              onPressed: _executeBan,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.security, size: 18),
+                  const SizedBox(width: 8),
+                  Text(
+                    'BLOCK IP',
+                    style: GoogleFonts.orbitron(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                      letterSpacing: 1,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ],
       ),
     );
@@ -272,7 +172,7 @@ class _IpActionSheetState extends State<IpActionSheet> {
               .scaleXY(begin: 0.5, end: 1.0, duration: 400.ms, curve: Curves.elasticOut),
           const SizedBox(height: 16),
           Text(
-            'BAN EXECUTED',
+            'BLOCK EXECUTED',
             style: GoogleFonts.orbitron(
               color: CyferxTheme.accentNeon,
               fontSize: 16,
@@ -282,7 +182,7 @@ class _IpActionSheetState extends State<IpActionSheet> {
           ).animate().fadeIn(delay: 300.ms),
           const SizedBox(height: 8),
           Text(
-            '${widget.entry.sourceIp} has been blocked — ${_banLabel(_selectedBan ?? BanDuration.permanent)}',
+            '${widget.entry.sourceIp} has been blocked permanently',
             style: TextStyle(
               color: CyferxTheme.textSecondary,
               fontSize: 12,
@@ -300,6 +200,14 @@ class _IpActionSheetState extends State<IpActionSheet> {
         ],
       ),
     );
+  }
+
+  void _executeBan() {
+    final provider = Provider.of<DashboardProvider>(context, listen: false);
+    provider.sendBlockIp(widget.entry.sourceIp);
+    setState(() {
+      _banExecuted = true;
+    });
   }
 
   Widget _buildSeverityBadge(NetworkLogEntry entry) {
@@ -358,30 +266,97 @@ class _IpActionSheetState extends State<IpActionSheet> {
     );
   }
 
-  void _executeBan(BanDuration duration) {
-    // TODO: Call your backend API to actually ban the IP
-    // e.g., http.post('$backendUrl/ban', body: {ip: ..., duration: ...})
-    setState(() {
-      _selectedBan = duration;
-      _banExecuted = true;
-    });
-  }
+  Widget _buildShapSection(NetworkLogEntry entry) {
+    final explanations = entry.shapExplanation ?? [];
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        color: CyferxTheme.accentPurple.withOpacity(0.04),
+        border: Border.all(color: CyferxTheme.accentPurple.withOpacity(0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.analytics_outlined,
+                  size: 14, color: CyferxTheme.accentPurple),
+              const SizedBox(width: 5),
+              Text(
+                'THREAT FORENSICS (XAI)',
+                style: GoogleFonts.orbitron(
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                  color: CyferxTheme.accentPurple,
+                  letterSpacing: 1.5,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${explanations.length} features',
+                style: TextStyle(color: CyferxTheme.textMuted, fontSize: 9),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 140),
+            child: SingleChildScrollView(
+              child: Wrap(
+                spacing: 6.0,
+                runSpacing: 6.0,
+                children: explanations.map((exp) {
+                  final isPositive = exp['direction'] == 'positive';
+                  final chipColor = isPositive
+                      ? CyferxTheme.threatHigh
+                      : CyferxTheme.accentCyan;
+                  final arrow = isPositive ? '↑' : '↓';
+                  final pct = exp['contribution_pct'];
+                  final pctStr = pct != null ? ' ($pct%)' : '';
 
-  String _banLabel(BanDuration d) {
-    switch (d) {
-      case BanDuration.mins15:
-        return '15 minutes';
-      case BanDuration.hour1:
-        return '1 hour';
-      case BanDuration.hours6:
-        return '6 hours';
-      case BanDuration.day1:
-        return '1 day';
-      case BanDuration.week1:
-        return '1 week';
-      case BanDuration.permanent:
-        return 'Permanently';
-    }
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(6),
+                      color: chipColor.withOpacity(0.08),
+                      border: Border.all(color: chipColor.withOpacity(0.25)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(arrow,
+                            style: TextStyle(
+                                color: chipColor,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w900)),
+                        const SizedBox(width: 3),
+                        Text(
+                          '${exp['feature']}',
+                          style: GoogleFonts.spaceGrotesk(
+                            color: CyferxTheme.textPrimary,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          ': ${exp['feature_value']}$pctStr',
+                          style: GoogleFonts.robotoMono(
+                            color: CyferxTheme.textSecondary,
+                            fontSize: 9,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -418,104 +393,5 @@ class _Divider extends StatelessWidget {
     return Container(
         width: 1, height: 28, color: CyferxTheme.borderSubtle,
         margin: const EdgeInsets.symmetric(horizontal: 4));
-  }
-}
-
-class _QuickAction extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-  const _QuickAction({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            color: color.withOpacity(0.08),
-            border: Border.all(color: color.withOpacity(0.3)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: color, size: 20),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: TextStyle(
-                    color: color, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.5),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _BanChip extends StatelessWidget {
-  final String label;
-  final String subtitle;
-  final BanDuration duration;
-  final bool selected;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _BanChip({
-    required this.label,
-    required this.subtitle,
-    required this.duration,
-    required this.selected,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          color: selected ? color.withOpacity(0.15) : CyferxTheme.bgDeep,
-          border: Border.all(
-            color: selected ? color : CyferxTheme.borderSubtle,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                color: selected ? color : CyferxTheme.textSecondary,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.5,
-              ),
-            ),
-            Text(
-              subtitle,
-              style: TextStyle(
-                  color: CyferxTheme.textMuted,
-                  fontSize: 9),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

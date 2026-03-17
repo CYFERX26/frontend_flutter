@@ -6,6 +6,7 @@ import '../models/network_log.dart';
 import '../services/dashboard_provider.dart';
 import '../services/notification_service.dart';
 import '../theme/cyferx_theme.dart';
+import 'soar_execution_log.dart';
 
 class SidePanelWidget extends StatelessWidget {
   const SidePanelWidget({super.key});
@@ -60,6 +61,18 @@ class SidePanelWidget extends StatelessWidget {
                       _SectionLabel('AI ENGINE STATUS'),
                       const SizedBox(height: 8),
                       _AiStatusCard(isAiMode: provider.isAiMode),
+                      const SizedBox(height: 20),
+
+                      // SOAR Playbooks section
+                      _SectionLabel('SOAR PLAYBOOKS'),
+                      const SizedBox(height: 8),
+                      _SoarStatusCard(
+                        playbookCount: provider.soarPlaybookCount,
+                        executionCount: provider.soarExecutionsCount,
+                        activeCount: provider.soarActiveExecutions,
+                      ),
+                      const SizedBox(height: 12),
+                      const SoarExecutionLog(),
                       const SizedBox(height: 20),
 
                       // Recent blocked IPs
@@ -394,6 +407,68 @@ class _RecentBlockedList extends StatelessWidget {
             ),
           )
           .toList(),
+    );
+  }
+}
+
+class _SoarStatusCard extends StatelessWidget {
+  final int playbookCount;
+  final int executionCount;
+  final int activeCount;
+  const _SoarStatusCard({
+    required this.playbookCount,
+    required this.executionCount,
+    required this.activeCount,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        color: CyferxTheme.accentCyan.withOpacity(0.04),
+        border: Border.all(color: CyferxTheme.accentCyan.withOpacity(0.15)),
+      ),
+      child: Row(
+        children: [
+          _SoarStat('Loaded', '$playbookCount', CyferxTheme.accentCyan),
+          const SizedBox(width: 12),
+          _SoarStat('Executed', '$executionCount', CyferxTheme.accentNeon),
+          const SizedBox(width: 12),
+          _SoarStat('Active', '$activeCount',
+              activeCount > 0 ? CyferxTheme.accentCyan : CyferxTheme.textMuted),
+        ],
+      ),
+    );
+  }
+}
+
+class _SoarStat extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+  const _SoarStat(this.label, this.value, this.color);
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: GoogleFonts.orbitron(
+              color: color,
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          Text(
+            label,
+            style: TextStyle(color: CyferxTheme.textMuted, fontSize: 9),
+          ),
+        ],
+      ),
     );
   }
 }

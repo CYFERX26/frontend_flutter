@@ -58,7 +58,7 @@ class ModeToggleBar extends StatelessWidget {
                     ),
                     Text(
                       isAI
-                          ? 'AI is autonomously detecting & blocking threats'
+                          ? 'SOAR playbooks orchestrating auto-response'
                           : 'FCM alerts will notify you — manual decisions required',
                       style: TextStyle(
                         color: CyferxTheme.textSecondary,

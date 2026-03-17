@@ -8,16 +8,25 @@ import '../models/network_log.dart';
 enum ConnectionStatus { disconnected, connecting, connected, error }
 
 class WebSocketService extends ChangeNotifier {
-  WebSocketChannel? _channel;
+  // Alert Channel (Receive)
+  WebSocketChannel? _alertChannel;
   ConnectionStatus _status = ConnectionStatus.disconnected;
-  String _wsUrl = 'ws://localhost:8765/logs';
+  String _wsUrl = 'ws://172.20.112.33:8766/ws/alerts';
+  
+  // Block Command Channel (Send)
+  WebSocketChannel? _blockChannel;
+  String _blockUrl = 'ws://172.20.112.125:8767';
+  bool _isBlockChannelConnected = false;
+
   Timer? _reconnectTimer;
   Timer? _mockTimer;
+
   bool _useMockData = true; // Toggle for demo mode
 
   ConnectionStatus get status => _status;
   String get wsUrl => _wsUrl;
   bool get isConnected => _status == ConnectionStatus.connected;
+  bool get isMockMode => _useMockData;
 
   final StreamController<NetworkLogEntry> _logController =
       StreamController<NetworkLogEntry>.broadcast();
@@ -25,24 +34,43 @@ class WebSocketService extends ChangeNotifier {
 
   void connect(String url) {
     _wsUrl = url;
+    // Assume the block URL is on the same host but port 8767 if not specified
+    // Or just default to the known block URL
+    final uri = Uri.parse(_blockUrl);
+    _blockUrl = 'ws://${uri.host}:8767';
+    
     _useMockData = false;
+    stopMockData();
     _connect();
   }
 
   void _connect() {
     _status = ConnectionStatus.connecting;
     notifyListeners();
+    debugPrint('[WS] Connecting to Alerts $_wsUrl ...');
+    debugPrint('[WS] Connecting to Block $_blockUrl ...');
 
+    // 1. Connect Alert Channel
     try {
-      _channel = WebSocketChannel.connect(Uri.parse(_wsUrl));
-      _status = ConnectionStatus.connected;
-      notifyListeners();
+      _alertChannel?.sink.close();
+      _alertChannel = WebSocketChannel.connect(Uri.parse(_wsUrl));
 
-      _channel!.stream.listen(
+      _alertChannel!.ready.then((_) {
+        debugPrint('[WS] ✅ Connected to Alerts $_wsUrl');
+        _status = ConnectionStatus.connected;
+        notifyListeners();
+      }).catchError((error) {
+        debugPrint('[WS] ❌ Alert Connection failed: $error');
+        _status = ConnectionStatus.error;
+        notifyListeners();
+        _scheduleReconnect();
+      });
+
+      _alertChannel!.stream.listen(
         (data) {
+          debugPrint('[WS] 📨 Received: ${(data as String).substring(0, data.length > 200 ? 200 : data.length)}');
           try {
-            final json = jsonDecode(data as String);
-            // Handle both single entry and array
+            final json = jsonDecode(data);
             if (json is List) {
               for (final item in json) {
                 _logController.add(NetworkLogEntry.fromJson(item));
@@ -51,24 +79,60 @@ class WebSocketService extends ChangeNotifier {
               _logController.add(NetworkLogEntry.fromJson(json));
             }
           } catch (e) {
-            debugPrint('Parse error: $e');
+            debugPrint('[WS] Parse error: $e');
           }
         },
         onError: (error) {
+          debugPrint('[WS] ❌ Alert Stream error: $error');
           _status = ConnectionStatus.error;
           notifyListeners();
           _scheduleReconnect();
         },
         onDone: () {
+          debugPrint('[WS] 🔌 Alert Connection closed');
           _status = ConnectionStatus.disconnected;
           notifyListeners();
           _scheduleReconnect();
         },
       );
     } catch (e) {
+      debugPrint('[WS] ❌ Alert Exception: $e');
       _status = ConnectionStatus.error;
       notifyListeners();
       _scheduleReconnect();
+    }
+
+    // 2. Connect Block Channel
+    try {
+      _blockChannel?.sink.close();
+      _blockChannel = WebSocketChannel.connect(Uri.parse(_blockUrl));
+      
+      _blockChannel!.ready.then((_) {
+         debugPrint('[WS] ✅ Connected to Block Channel $_blockUrl');
+         _isBlockChannelConnected = true;
+      }).catchError((e) {
+         debugPrint('[WS] ❌ Block Channel failed: $e');
+         _isBlockChannelConnected = false;
+      });
+
+      // Crucial: Listen to the stream to keep the connection alive and handle closures/errors
+      _blockChannel!.stream.listen(
+        (data) {
+          debugPrint('[WS] Block Channel received (unexpected): $data');
+        },
+        onError: (error) {
+          debugPrint('[WS] ❌ Block Channel error: $error');
+          _isBlockChannelConnected = false;
+        },
+        onDone: () {
+          debugPrint('[WS] 🔌 Block Channel closed');
+          _isBlockChannelConnected = false;
+        },
+      );
+      
+    } catch (e) {
+       debugPrint('[WS] ❌ Block Channel Exception: $e');
+       _isBlockChannelConnected = false;
     }
   }
 
@@ -249,10 +313,33 @@ class WebSocketService extends ChangeNotifier {
       details: {'ports_scanned': _rand.nextInt(500) + 100},
     );
   }
-
+  
   String _uid() =>
       DateTime.now().millisecondsSinceEpoch.toString() +
       _rand.nextInt(9999).toString();
+
+  void sendBlockIp(String ip, int time) {
+    if (_blockChannel != null && _isBlockChannelConnected) {
+      try {
+        final data = jsonEncode({
+          'ip': ip,
+          'time': time,
+        });
+        _blockChannel!.sink.add(data);
+        debugPrint('[WS] 📤 Sent block command to port 8767: $data');
+      } catch (e) {
+        debugPrint('[WS] ❌ Send Block Error: $e');
+        _isBlockChannelConnected = false;
+        // Do not force full reconnect here to avoid disrupting alerts
+      }
+    } else {
+      debugPrint('[WS] ❌ Cannot send block command: Block Channel not connected. (Status: $_isBlockChannelConnected)');
+      // Only reconnect if truly disconnected and not already trying
+      if (!_useMockData && _status != ConnectionStatus.connecting) {
+         _connect(); 
+      }
+    }
+  }
 
   void _scheduleReconnect() {
     _reconnectTimer?.cancel();
@@ -264,8 +351,10 @@ class WebSocketService extends ChangeNotifier {
   void disconnect() {
     _reconnectTimer?.cancel();
     _mockTimer?.cancel();
-    _channel?.sink.close();
+    _alertChannel?.sink.close();
+    _blockChannel?.sink.close();
     _status = ConnectionStatus.disconnected;
+    _isBlockChannelConnected = false;
     notifyListeners();
   }
 

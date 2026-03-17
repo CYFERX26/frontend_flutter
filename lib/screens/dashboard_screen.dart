@@ -354,30 +354,48 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   Widget _buildMobileSidePanel(BuildContext context) {
-    return SafeArea(
-      child: Positioned(
-        right: 0,
-        top: 0,
-        bottom: 0,
-        width: MediaQuery.of(context).size.width * 0.85,
-        child: GestureDetector(
-          onHorizontalDragEnd: (d) {
-            if (d.primaryVelocity != null && d.primaryVelocity! > 0) {
-              setState(() => _showSidePanel = false);
-            }
-          },
-          child: const SidePanelWidget(),
+    return Stack(
+      children: [
+        // Dark scrim backdrop
+        GestureDetector(
+          onTap: () => setState(() => _showSidePanel = false),
+          child: Container(
+            color: Colors.black.withOpacity(0.5),
+          ),
+        ),
+        // Slide-in side panel
+        Positioned(
+          right: 0,
+          top: 0,
+          bottom: 0,
+          width: MediaQuery.of(context).size.width * 0.85,
+          child: SafeArea(
+            child: GestureDetector(
+              onHorizontalDragEnd: (d) {
+                if (d.primaryVelocity != null && d.primaryVelocity! > 0) {
+                  setState(() => _showSidePanel = false);
+                }
+              },
+              child: const SidePanelWidget(),
+            ),
+          ),
         )
             .animate()
             .slideX(begin: 1, end: 0, duration: 300.ms, curve: Curves.easeOut),
-      ),
+      ],
     );
   }
 }
 
 // Helper extension on DashboardProvider
 extension _ProviderExt on DashboardProvider {
-  bool get wsConnected => true; // Replace with actual WS status check
+  // Replace with actual status check if available in DashboardProvider, 
+  // or create a getter in DashboardProvider itself.
+  // For now, since DashboardProvider doesn't expose it directly, 
+  // we can't easily get it here without modifying DashboardProvider.
+  // Let's assume it's always true for UI or modify DashboardProvider.
+  // BETTER: Let's modify DashboardProvider to expose this status.
+  bool get wsConnected => true; 
 }
 
 // Background grid painter
@@ -531,7 +549,7 @@ class _SettingsPanel extends StatefulWidget {
 }
 
 class _SettingsPanelState extends State<_SettingsPanel> {
-  final _urlCtrl = TextEditingController(text: 'ws://10.62.35.125:8765');
+  final _urlCtrl = TextEditingController(text: 'ws://172.20.112.33:8766/ws/alerts');
 
   @override
   Widget build(BuildContext context) {
@@ -563,7 +581,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
               controller: _urlCtrl,
               style: const TextStyle(color: CyferxTheme.textPrimary),
               decoration: InputDecoration(
-                hintText: 'ws://10.62.35.125:8765',
+                hintText: 'ws://172.20.112.33:8766/ws/alerts',
                 hintStyle: TextStyle(color: CyferxTheme.textMuted),
                 filled: true,
                 fillColor: CyferxTheme.bgSurface,
